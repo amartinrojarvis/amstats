@@ -1,5 +1,11 @@
 # Historial de cambios
 
+
+## 0.4.5 — 2026-12-02
+
+- El botón `Carga 100 %` ya no cierra la app: `OwnedCf` ignora el handle nulo y `set_full_charge` mantiene vivas las claves y los números mientras powerd recorre el diccionario.
+- El panel sigue mostrando el tope real leído de `pmset -g battlimit`; `IOPSCopyBatteryLevelLimits()` devuelve `NULL` en este equipo y el `IOReturn` de cada llamada privada aparece en la línea de estado.
+
 ## 0.4.4 — 2026-12-02
 
 - El panel de batería añade el hecho `LÍMITE · CARGA` con el tope de carga informado por powerd, y el botón `Carga 100 %` fija ese tope en carga completa bajo demanda.

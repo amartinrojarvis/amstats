@@ -995,10 +995,13 @@ extern "C-unwind" fn full_charge(_: Obj, _: Sel, _: Obj) {
     });
 }
 fn iokit_code(code: i32) -> String {
-    if code == 0 {
-        "aceptado".into()
-    } else {
-        format!("error {code:#07x}")
+    match code {
+        0 => "aceptado".into(),
+        // powerd answers with its own IOReturn; only these appear on this path.
+        0x2bc => "error 0xe00002bc (fallo)".into(),
+        0x2c1 => "error 0xe00002c1 (sin privilegio)".into(),
+        0x2c2 => "error 0xe00002c2 (argumento inválido)".into(),
+        other => format!("error {other:#010x}"),
     }
 }
 impl App {

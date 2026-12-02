@@ -80,6 +80,9 @@ impl OwnedCf {
 }
 impl Drop for OwnedCf {
     fn drop(&mut self) {
+        if self.0.is_null() {
+            return;
+        }
         unsafe {
             CFRelease(self.0);
         }
@@ -387,6 +390,16 @@ mod power_tests {
         for value in ["", "—", "NaN%", "101%", "-1%", "97", "0%"] {
             assert_eq!(parse_health_percent(value), None);
         }
+    }
+    #[test]
+    fn charge_limit_parser_reads_the_pmset_report() {
+        assert_eq!(
+            parse_charge_limit("Batterylevellimits:({Terminated=0;chargeSocLimitSoc=80;},)"),
+            Some(80)
+        );
+        assert_eq!(parse_charge_limit("(chargeSocLimitSoc=0;)"), None);
+        assert_eq!(parse_charge_limit("(chargeSocLimitSoc=101;)"), None);
+        assert_eq!(parse_charge_limit("(Terminated=0;)"), None);
     }
 }
 

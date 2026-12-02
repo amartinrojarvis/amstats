@@ -1,10 +1,14 @@
 # Historial de cambios
 
+## 0.4.6 — 2026-12-02
+
+- Versión 0.4.5 publicada con el panel de batería, más frases llanas en la línea de estado; incluye los arreglos de cierre de la app al pulsar `Carga 100 %`.
 
 ## 0.4.5 — 2026-12-02
 
 - El botón `Carga 100 %` ya no cierra la app: `OwnedCf` ignora el handle nulo y `set_full_charge` mantiene vivas las claves y los números mientras powerd recorre el diccionario.
 - El panel sigue mostrando el tope real leído de `pmset -g battlimit`; `IOPSCopyBatteryLevelLimits()` devuelve `NULL` en este equipo y el `IOReturn` de cada llamada privada aparece en la línea de estado.
+- La línea de estado usa frases llanas de resultado en lugar de los códigos `IOReturn` en hexadecimal (`Límite fijado al 100%`, `powerd lo deja sin privilegio`).
 
 ## 0.4.4 — 2026-12-02
 

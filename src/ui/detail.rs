@@ -979,30 +979,23 @@ extern "C-unwind" fn full_charge(_: Obj, _: Sel, _: Obj) {
     with_app(|a| {
         if let Some(p) = &mut a.details {
             let code = crate::platform::set_full_charge();
-            let owner = crate::platform::cancel_charge_limit();
+            crate::platform::cancel_charge_limit();
+            let limit = crate::platform::charge_limit()
+                .map(|v| format!(" Tope actual {v}%."))
+                .unwrap_or_else(|| " Sin tope declarado.".to_string());
+            let outcome = match code {
+                0 => "Límite fijado al 100%.",
+                0x2bc => "powerd no lo aplicó.",
+                0x2c1 => "powerd lo deja sin privilegio.",
+                0x2c2 => "powerd rechaza los argumentos.",
+                _ => "powerd no responde.",
+            };
             unsafe {
-                set_text(
-                    p.status,
-                    &format!(
-                        "Límite 100 %: {} · liberado: {}",
-                        iokit_code(code),
-                        iokit_code(owner)
-                    ),
-                );
+                set_text(p.status, &format!("{outcome}{limit}"));
             }
             a.sync_detail();
         }
     });
-}
-fn iokit_code(code: i32) -> String {
-    match code {
-        0 => "aceptado".into(),
-        // powerd answers with its own IOReturn; only these appear on this path.
-        0x2bc => "error 0xe00002bc (fallo)".into(),
-        0x2c1 => "error 0xe00002c1 (sin privilegio)".into(),
-        0x2c2 => "error 0xe00002c2 (argumento inválido)".into(),
-        other => format!("error {other:#010x}"),
-    }
 }
 impl App {
     unsafe fn pin_detail(&mut self) {

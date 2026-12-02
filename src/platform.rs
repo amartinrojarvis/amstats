@@ -751,30 +751,39 @@ fn normalize_charge_limit(percent: i64) -> Option<i64> {
 }
 
 // The setter takes the entry dict, its size, the flag bits powerd mirrors and
-// the reason string; the 1-arg form is the fallback.
+// the reason string.
 pub fn set_full_charge() -> i32 {
     let owner = i64::from(std::process::id());
-    let numbers = [FULL_CHARGE, owner, 1, 1, 1, 0];
     let reason = NSString::from_str("optimizedChargeLimit");
-    let keys: Vec<Cf> = CHARGE_LIMIT_KEYS
+    // Null callbacks do not retain: keep every object in a named binding so its
+    // pointer is still live when powerd walks the dictionary.
+    let keys: Vec<objc2::rc::Retained<NSString>> = CHARGE_LIMIT_KEYS
         .iter()
-        .map(|name| key(&NSString::from_str(name)))
+        .map(|name| NSString::from_str(name))
         .collect();
-    let values: Vec<Cf> =
-        numbers[..2]
-            .iter()
-            .map(|value| unsafe { CFNumberCreate(ptr::null(), 4, (value as *const i64).cast()) })
-            .chain([key(&reason)])
-            .chain(numbers[2..].iter().map(|value| unsafe {
-                CFNumberCreate(ptr::null(), 4, (value as *const i64).cast())
-            }))
-            .collect();
-    let entries = i32::try_from(CHARGE_LIMIT_KEYS.len()).unwrap_or(7);
+    let numbers: Vec<OwnedCf> = [FULL_CHARGE, owner, 1, 1, 1, 0]
+        .iter()
+        .filter_map(|value| {
+            OwnedCf::new(unsafe { CFNumberCreate(ptr::null(), 4, (value as *const i64).cast()) })
+        })
+        .collect();
+    if numbers.len() != 6 {
+        return -1;
+    }
+    let key_ptrs: Vec<Cf> = keys.iter().map(|name| key(name)).collect();
+    let mut value_ptrs: Vec<Cf> = Vec::with_capacity(CHARGE_LIMIT_KEYS.len());
+    value_ptrs.extend(numbers[..2].iter().map(|number| number.0));
+    value_ptrs.push(key(&reason));
+    value_ptrs.extend(numbers[2..].iter().map(|number| number.0));
+    if value_ptrs.len() != key_ptrs.len() {
+        return -1;
+    }
+    let entries = i32::try_from(key_ptrs.len()).unwrap_or(7);
     let Some(dict) = OwnedCf::new(unsafe {
         CFDictionaryCreate(
             ptr::null(),
-            keys.as_ptr(),
-            values.as_ptr(),
+            key_ptrs.as_ptr(),
+            value_ptrs.as_ptr(),
             entries as isize,
             ptr::null(),
             ptr::null(),

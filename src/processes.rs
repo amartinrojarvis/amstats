@@ -485,12 +485,18 @@ impl Collector {
             for row in &mut result.rows {
                 row.prevents_sleep = self.blockers.contains(&row.identity.pid);
             }
+            let limit = platform::charge_limit()
+                .map(|v| format!(" Límite de carga {v}%."))
+                .unwrap_or_default();
             result.note = if observed_energy {
-                "Potencia atribuida por el kernel; no mide el enchufe. ☾ impide reposo."
+                format!(
+                    "Potencia atribuida por el kernel; no mide el enchufe. ☾ impide reposo.{limit}"
+                )
             } else {
-                "Energía por proceso no disponible. Se muestran apps que impiden el reposo (☾)."
-            }
-            .into();
+                format!(
+                    "Energía por proceso no disponible. Se muestran apps que impiden el reposo (☾).{limit}"
+                )
+            };
             if !observed_energy {
                 result.rows.retain(|p| p.prevents_sleep);
             }

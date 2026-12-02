@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 0.4.4 — 2026-12-02
+
+- El panel de batería añade el hecho `LÍMITE · CARGA` con el tope de carga informado por powerd, y el botón `Carga 100 %` fija ese tope en carga completa bajo demanda.
+- La lectura del límite usa la tabla de powerd y, si devuelve `NULL`, el informe de `pmset -g battlimit`; el `IOReturn` de cada llamada se refleja en la línea de estado.
+
 ## 0.4.3 — 2026-11-09
 
 - El número de batería se dibuja una sola vez en blanco sobre la barra de nivel, sin la segunda pasada recortada que partía los dígitos contra el fondo.

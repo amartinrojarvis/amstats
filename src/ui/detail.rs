@@ -69,6 +69,7 @@ pub(super) struct Panel {
     status: Obj,
     group_button: Obj,
     pause_button: Obj,
+    full_charge_button: Obj,
     pin_button: Obj,
     back_button: Obj,
     list_heading: Obj,
@@ -313,6 +314,16 @@ impl Panel {
                 0,
                 false,
             );
+            let full_charge_button = button(
+                footer_root,
+                rect(252., 13., 86., 28.),
+                "Carga 100%",
+                target,
+                sel!(detailFullCharge:),
+                0,
+                false,
+            );
+            let _: () = msg_send![full_charge_button, setToolTip: &*NSString::from_str("Fijar el límite de carga en el 100 % (carga completa)")];
             let controller: Retained<AnyObject> = msg_send![class!(NSViewController), new];
             let _: () = msg_send![&*controller, setView: &*view];
             let popover: Retained<AnyObject> = msg_send![class!(NSPopover), new];
@@ -343,6 +354,7 @@ impl Panel {
                 status,
                 group_button,
                 pause_button,
+                full_charge_button,
                 pin_button,
                 back_button,
                 list_heading,
@@ -392,6 +404,7 @@ impl Panel {
             for (index, tab) in self.tabs.iter().enumerate() {
                 let _: () = msg_send![*tab, setState: isize::from(index == kind)];
             }
+            let _: () = msg_send![self.full_charge_button, setHidden: kind != 5];
             let _: () = msg_send![self.order, removeAllItems];
             let titles: &[&str] = match kind {
                 3 => &["Actividad total", "Lectura ↓", "Escritura ↑"],
@@ -962,6 +975,32 @@ extern "C-unwind" fn pause(_: Obj, _: Sel, _: Obj) {
         a.sync_detail();
     });
 }
+extern "C-unwind" fn full_charge(_: Obj, _: Sel, _: Obj) {
+    with_app(|a| {
+        if let Some(p) = &mut a.details {
+            let code = crate::platform::set_full_charge();
+            let owner = crate::platform::cancel_charge_limit();
+            unsafe {
+                set_text(
+                    p.status,
+                    &format!(
+                        "Límite 100 %: {} · liberado: {}",
+                        iokit_code(code),
+                        iokit_code(owner)
+                    ),
+                );
+            }
+            a.sync_detail();
+        }
+    });
+}
+fn iokit_code(code: i32) -> String {
+    if code == 0 {
+        "aceptado".into()
+    } else {
+        format!("error {code:#07x}")
+    }
+}
 impl App {
     unsafe fn pin_detail(&mut self) {
         unsafe {
@@ -1094,6 +1133,7 @@ pub(super) unsafe fn register_actions(builder: &mut ClassBuilder) {
             (sel!(detailSort:), sort),
             (sel!(detailBack:), back),
             (sel!(detailPause:), pause),
+            (sel!(detailFullCharge:), full_charge),
             (sel!(detailPin:), pin),
             (sel!(detailProcess:), process),
             (sel!(popoverDidClose:), closed),

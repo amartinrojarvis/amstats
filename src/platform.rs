@@ -33,6 +33,15 @@ unsafe extern "C" {
     fn CFStringGetCString(value: Cf, buffer: *mut i8, size: isize, encoding: u32) -> bool;
     fn CFDictionaryGetCount(dict: Cf) -> isize;
     fn CFDictionaryGetKeysAndValues(dict: Cf, keys: *mut Cf, values: *mut Cf);
+    fn CFDictionaryCreate(
+        alloc: Cf,
+        keys: *const Cf,
+        values: *const Cf,
+        count: isize,
+        key_callbacks: Cf,
+        value_callbacks: Cf,
+    ) -> Cf;
+    fn CFNumberCreate(alloc: Cf, kind: isize, value: *const c_void) -> Cf;
 }
 #[link(name = "IOKit", kind = "framework")]
 unsafe extern "C" {
@@ -58,6 +67,9 @@ unsafe extern "C" {
         options: u32,
     ) -> i32;
     fn IOPMCopyAssertionsByProcess(assertions: *mut Cf) -> i32;
+    fn IOPSLimitBatteryLevel(dict: Cf, entries: i32, flags: i32, reason: Cf) -> i32;
+    fn IOPSLimitBatteryLevelCancel(owner: Cf) -> i32;
+    fn IOPSCopyBatteryLevelLimits() -> Cf;
 }
 
 struct OwnedCf(Cf);
@@ -675,6 +687,93 @@ pub fn battery_details() -> BatteryDetails {
             .map(|v| v as u64),
         capacity_mah: capacity.map(|v| v as u64),
     }
+}
+
+const CHARGE_LIMIT_KEYS: [&str; 7] = [
+    "chargeSocLimitSoc",
+    "chargeSocLimitOwner",
+    "chargeSocLimitReason",
+    "chargeSocLimitDrain",
+    "chargeSocLimitNoChargeToFull",
+    "chargeSocLimitIsEOC",
+    "Terminated",
+];
+const FULL_CHARGE: i64 = 100;
+
+// powerd owns the table. The CF getter can return NULL, so the pmset report of
+// the same table is the fallback; both are read on the detail worker only.
+pub fn charge_limit() -> Option<i64> {
+    read_charge_limit().or_else(|| {
+        let output = std::process::Command::new("/usr/bin/pmset")
+            .args(["-g", "battlimit"])
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        parse_charge_limit(&String::from_utf8_lossy(&output.stdout))
+    })
+}
+fn read_charge_limit() -> Option<i64> {
+    let limits = OwnedCf::new(unsafe { IOPSCopyBatteryLevelLimits() })?;
+    for index in 0..unsafe { CFArrayGetCount(limits.0) } {
+        let entry = unsafe { CFArrayGetValueAtIndex(limits.0, index) };
+        if let Some(percent) = field_number(entry, CHARGE_LIMIT_KEYS[0]) {
+            return normalize_charge_limit(percent);
+        }
+    }
+    None
+}
+fn parse_charge_limit(report: &str) -> Option<i64> {
+    report.split(';').find_map(|entry| {
+        let (key, value) = entry.trim().split_once('=')?;
+        (key.trim() == CHARGE_LIMIT_KEYS[0])
+            .then(|| value.trim().parse::<i64>().ok())?
+            .and_then(normalize_charge_limit)
+    })
+}
+fn normalize_charge_limit(percent: i64) -> Option<i64> {
+    (1..=FULL_CHARGE).contains(&percent).then_some(percent)
+}
+
+// The setter takes the entry dict, its size, the flag bits powerd mirrors and
+// the reason string; the 1-arg form is the fallback.
+pub fn set_full_charge() -> i32 {
+    let owner = i64::from(std::process::id());
+    let numbers = [FULL_CHARGE, owner, 1, 1, 1, 0];
+    let reason = NSString::from_str("optimizedChargeLimit");
+    let keys: Vec<Cf> = CHARGE_LIMIT_KEYS
+        .iter()
+        .map(|name| key(&NSString::from_str(name)))
+        .collect();
+    let values: Vec<Cf> =
+        numbers[..2]
+            .iter()
+            .map(|value| unsafe { CFNumberCreate(ptr::null(), 4, (value as *const i64).cast()) })
+            .chain([key(&reason)])
+            .chain(numbers[2..].iter().map(|value| unsafe {
+                CFNumberCreate(ptr::null(), 4, (value as *const i64).cast())
+            }))
+            .collect();
+    let entries = i32::try_from(CHARGE_LIMIT_KEYS.len()).unwrap_or(7);
+    let Some(dict) = OwnedCf::new(unsafe {
+        CFDictionaryCreate(
+            ptr::null(),
+            keys.as_ptr(),
+            values.as_ptr(),
+            entries as isize,
+            ptr::null(),
+            ptr::null(),
+        )
+    }) else {
+        return -1;
+    };
+    unsafe { IOPSLimitBatteryLevel(dict.0, entries, 0b111, key(&reason)) }
+}
+
+pub fn cancel_charge_limit() -> i32 {
+    unsafe { IOPSLimitBatteryLevelCancel(key(&NSString::from_str("dev.amartin.amstats"))) }
 }
 
 // powerd's calibrated health is not the instantaneous raw FCC/design ratio.

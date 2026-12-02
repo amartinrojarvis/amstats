@@ -22,7 +22,7 @@ def prepare():
     assert info["CFBundleVersion"] == version
     sign = ROOT / "target/sparkle/bin/sign_update"
     keys = ROOT / "target/sparkle/bin/generate_keys"
-    account = ["--account", "dev.amartin.amstats"]
+    account = ["--account", "io.github.amartinrojarvis.amspace"]
     public_key = subprocess.check_output([str(keys), *account, "-p"], text=True).strip()
     if public_key != info["SUPublicEDKey"]:
         raise ValueError("La clave del Llavero no coincide con la clave pública de AMStats")

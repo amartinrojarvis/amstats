@@ -558,7 +558,9 @@ impl Panel {
                     self.data.sample_us as f64 / 1000.
                 )
             };
-            set_text(self.status, &status);
+            if self.ramops.is_none() {
+                set_text(self.status, &status);
+            }
             set_text(self.note, &self.data.note);
         }
     }
@@ -732,7 +734,9 @@ impl App {
                 value
             };
             set_text(panel.value, &value);
-            set_text(panel.subtitle, &subtitle);
+            if panel.ramops.is_none() {
+                set_text(panel.subtitle, &subtitle);
+            }
             let mut facts = panel.data.facts.clone();
             match kind {
                 1 => {
@@ -902,7 +906,17 @@ extern "C-unwind" fn detail_refresh(_: Obj, _: Sel, _: Obj) {
             let finished = panel.ramops.as_mut().and_then(|runner| {
                 let status = runner.step();
                 if let Some(status) = &status {
-                    unsafe { set_text(panel.status, status) };
+                    unsafe {
+                        set_text(
+                            panel.subtitle,
+                            &format!(
+                                "Liberando RAM · {}/{} · {status}",
+                                runner.index.min(runner.targets.len()),
+                                runner.targets.len()
+                            ),
+                        );
+                        set_text(panel.status, status);
+                    }
                 }
                 runner.done.then(|| {
                     (
@@ -919,17 +933,16 @@ extern "C-unwind" fn detail_refresh(_: Obj, _: Sel, _: Obj) {
             if let Some((closed, skipped, goal_hit)) = finished {
                 panel.ramops = None;
                 unsafe {
-                    set_text(
-                        panel.status,
-                        &format!(
-                            "Listo: {closed} cerradas, {skipped} omitidas. {}",
-                            if goal_hit {
-                                "Objetivo alcanzado."
-                            } else {
-                                "Plan terminado."
-                            }
-                        ),
+                    let summary = format!(
+                        "Listo: {closed} cerradas, {skipped} omitidas. {}",
+                        if goal_hit {
+                            "Objetivo alcanzado."
+                        } else {
+                            "Plan terminado."
+                        }
                     );
+                    set_text(panel.subtitle, &summary);
+                    set_text(panel.status, &summary);
                 }
             }
         }
@@ -1040,7 +1053,7 @@ extern "C-unwind" fn ramops(_: Obj, _: Sel, _: Obj) {
         let targets = crate::ramops::plan(&panel.displayed, pressure, total);
         if targets.is_empty() {
             set_text(
-                panel.status,
+                panel.subtitle,
                 "Sin candidatas: presión normal o apps opcionales por debajo del umbral.",
             );
             return;
@@ -1069,7 +1082,7 @@ extern "C-unwind" fn ramops(_: Obj, _: Sel, _: Obj) {
                 with_app(|a| {
                     if let Some(panel) = &mut a.details {
                         panel.ramops = Some(crate::ramops::Runner::new(targets));
-                        set_text(panel.status, "Liberando RAM…");
+                        set_text(panel.subtitle, "Liberando RAM…");
                     }
                 });
             }

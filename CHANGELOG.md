@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 0.4.8 — 2026-12-20
+
+- El progreso de **Liberar RAM** se muestra ahora en la línea de subtítulo del panel (justo bajo el valor grande), con contador `x/N` y el paso actual, en lugar de la línea de estado inferior. Ya no se sobrescribe en cada refresco ni se pierde al terminar.
+
 ## 0.4.7 — 2026-12-20
 
 - El panel de RAM incorpora RAMOps: el botón **Liberar RAM** muestra primero la vista previa del plan (apps, huella física y motivo) y, al confirmar, cierra una a una con `terminate`, esperando la terminación real de cada app y deteniéndose al alcanzar presión normal o 1 GiB disponible.

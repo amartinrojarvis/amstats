@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 0.4.7 — 2026-12-20
+
+- El panel de RAM incorpora RAMOps: el botón **Liberar RAM** muestra primero la vista previa del plan (apps, huella física y motivo) y, al confirmar, cierra una a una con `terminate`, esperando la terminación real de cada app y deteniéndose al alcanzar presión normal o 1 GiB disponible.
+- Las candidatas son las apps opcionales de la lista de RAMOps (VLC, WhatsApp) con huella por encima del umbral (máximo entre 256 MiB y el 3 % de la RAM) y presión elevada o crítica; WhatsApp exige además 512 MiB. La identidad se verifica por PID y hora de arranque antes de cada cierre.
+- La línea de estado informa de cada paso y del resultado final; sin candidatas lo dice sin cerrar nada.
+
 ## 0.4.6 — 2026-12-02
 
 - Versión 0.4.5 publicada con el panel de batería, más frases llanas en la línea de estado; incluye los arreglos de cierre de la app al pulsar `Carga 100 %`.

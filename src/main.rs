@@ -5,6 +5,7 @@ mod config;
 mod metrics;
 mod platform;
 mod processes;
+mod ramops;
 mod ui;
 mod updates;
 

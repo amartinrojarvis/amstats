@@ -900,6 +900,10 @@ pub fn sleep_blockers() -> Vec<i32> {
     out
 }
 
+pub fn sysctl_total() -> Option<u64> {
+    sysctl_u64(c"hw.memsize")
+}
+
 pub fn memory_details() -> (Option<u64>, Option<u32>) {
     #[repr(C)]
     #[derive(Default)]

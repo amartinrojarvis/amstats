@@ -71,6 +71,8 @@ pub(super) struct Panel {
     pause_button: Obj,
     full_charge_button: Obj,
     pin_button: Obj,
+    ramops_button: Obj,
+    ramops: Option<crate::ramops::Runner>,
     back_button: Obj,
     list_heading: Obj,
     order: Obj,
@@ -158,6 +160,16 @@ impl Panel {
                 true,
                 false,
             );
+            let ramops_button = button(
+                root,
+                rect(215., 608., 116., 28.),
+                "Liberar RAM",
+                target,
+                sel!(detailRamOps:),
+                0,
+                false,
+            );
+            let _: () = msg_send![ramops_button, setToolTip: &*NSString::from_str("Revisar el plan y cerrar apps opcionales con presión de memoria")];
             let pin_button = button(
                 root,
                 rect(339., 608., 94., 28.),
@@ -356,6 +368,8 @@ impl Panel {
                 pause_button,
                 full_charge_button,
                 pin_button,
+                ramops_button,
+                ramops: None,
                 back_button,
                 list_heading,
                 order: Retained::as_ptr(&order) as Obj,
@@ -405,6 +419,8 @@ impl Panel {
                 let _: () = msg_send![*tab, setState: isize::from(index == kind)];
             }
             let _: () = msg_send![self.full_charge_button, setHidden: kind != 5];
+            let _: () = msg_send![self.ramops_button, setHidden: kind != 1];
+            self.ramops = None;
             let _: () = msg_send![self.order, removeAllItems];
             let titles: &[&str] = match kind {
                 3 => &["Actividad total", "Lectura ↓", "Escritura ↑"],
@@ -882,6 +898,41 @@ extern "C-unwind" fn detail_refresh(_: Obj, _: Sel, _: Obj) {
         }
         let snapshot = app.shared.snapshot.lock().unwrap().clone();
         app.refresh_detail(&snapshot);
+        if let Some(panel) = &mut app.details {
+            let finished = panel.ramops.as_mut().and_then(|runner| {
+                let status = runner.step();
+                if let Some(status) = &status {
+                    unsafe { set_text(panel.status, status) };
+                }
+                runner.done.then(|| {
+                    (
+                        runner
+                            .log
+                            .iter()
+                            .filter(|l| l.contains("terminada"))
+                            .count(),
+                        runner.log.iter().filter(|l| l.contains("omitida")).count(),
+                        runner.goal_hit,
+                    )
+                })
+            });
+            if let Some((closed, skipped, goal_hit)) = finished {
+                panel.ramops = None;
+                unsafe {
+                    set_text(
+                        panel.status,
+                        &format!(
+                            "Listo: {closed} cerradas, {skipped} omitidas. {}",
+                            if goal_hit {
+                                "Objetivo alcanzado."
+                            } else {
+                                "Plan terminado."
+                            }
+                        ),
+                    );
+                }
+            }
+        }
     });
 }
 extern "C-unwind" fn tab(_: Obj, _: Sel, sender: Obj) {
@@ -975,6 +1026,57 @@ extern "C-unwind" fn pause(_: Obj, _: Sel, _: Obj) {
         a.sync_detail();
     });
 }
+
+extern "C-unwind" fn ramops(_: Obj, _: Sel, _: Obj) {
+    let mut prepared: Option<(Retained<AnyObject>, Vec<crate::ramops::Target>)> = None;
+    with_app(|a| unsafe {
+        let Some(panel) = &mut a.details else { return };
+        if panel.kind != 1 || panel.ramops.is_some() {
+            return;
+        }
+        // Build the plan from the groups already displayed (footprint order).
+        let (_, pressure) = crate::platform::memory_details();
+        let total = crate::platform::sysctl_total();
+        let targets = crate::ramops::plan(&panel.displayed, pressure, total);
+        if targets.is_empty() {
+            set_text(
+                panel.status,
+                "Sin candidatas: presión normal o apps opcionales por debajo del umbral.",
+            );
+            return;
+        }
+        let alert: Retained<AnyObject> = msg_send![class!(NSAlert), new];
+        let _: () = msg_send![&*alert, setMessageText: &*NSString::from_str("Liberar RAM")];
+        let preview = targets
+            .iter()
+            .map(|t| format!("• {} — {}", t.name, t.reason))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let _: () = msg_send![
+            &*alert,
+            setInformativeText: &*NSString::from_str(&format!(
+                "Se cerrarán una a una, con cierre normal, hasta alcanzar presión normal o 1 GiB disponible.\n\n{preview}"
+            ))
+        ];
+        let _: Obj = msg_send![&*alert, addButtonWithTitle: &*NSString::from_str("Liberar RAM")];
+        let _: Obj = msg_send![&*alert, addButtonWithTitle: &*NSString::from_str("Cancelar")];
+        prepared = Some((alert, targets));
+    });
+    if let Some((alert, targets)) = prepared {
+        unsafe {
+            let response: isize = msg_send![&*alert, runModal];
+            if response == 1000 {
+                with_app(|a| {
+                    if let Some(panel) = &mut a.details {
+                        panel.ramops = Some(crate::ramops::Runner::new(targets));
+                        set_text(panel.status, "Liberando RAM…");
+                    }
+                });
+            }
+        }
+    }
+}
+
 extern "C-unwind" fn full_charge(_: Obj, _: Sel, _: Obj) {
     with_app(|a| {
         if let Some(p) = &mut a.details {
@@ -1130,6 +1232,7 @@ pub(super) unsafe fn register_actions(builder: &mut ClassBuilder) {
             (sel!(detailBack:), back),
             (sel!(detailPause:), pause),
             (sel!(detailFullCharge:), full_charge),
+            (sel!(detailRamOps:), ramops),
             (sel!(detailPin:), pin),
             (sel!(detailProcess:), process),
             (sel!(popoverDidClose:), closed),
